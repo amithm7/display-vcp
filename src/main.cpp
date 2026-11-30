@@ -7,6 +7,7 @@
 #include <QApplication>
 // ---
 #include <QDir>
+#include <QFutureWatcher>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLockFile>
@@ -16,6 +17,7 @@
 #include <QPushButton>
 #include <QStyleOption>
 #include <QWidget>
+#include <QtConcurrent/QtConcurrent>
 
 #include "core/constants.h"
 #include "core/ddcutil-wrapper.h"
@@ -334,8 +336,9 @@ auto createModeWidget(short &currentMode, QWidget *brightnessWidget, QWidget *co
           {Constants::MCCS::VCPCode::Manufacturer::AcerXV272UV3::ModeValue::HDR,
            new QPushButton("HDR")}});
 
-  // Disable current mode button
-  (*modeButtons)[currentMode]->setEnabled(false);
+  // Disable current mode button. Other monitors can report a value that has no button here.
+  if (modeButtons->count(currentMode))
+    (*modeButtons)[currentMode]->setEnabled(false);
 
   // Changing values in ECO / STD / Graphics will switch to the USER mode
   brightnessWidget->setEnabled(
@@ -390,6 +393,34 @@ auto createModeWidget(short &currentMode, QWidget *brightnessWidget, QWidget *co
   }
 
   return modeWidget;
+}
+
+QWidget *createInputWidget() {
+  QWidget *inputWidget = new QWidget();
+  QHBoxLayout *inputLayout = new QHBoxLayout(inputWidget);
+
+  const std::pair<const char *, short> inputs[] = {
+      {"HDMI 1", Constants::LGInput::HDMI_1},
+      {"HDMI 2", Constants::LGInput::HDMI_2},
+      {"DP", Constants::LGInput::DISPLAY_PORT}};
+
+  for (const auto &[label, value] : inputs) {
+    QPushButton *button = new QPushButton(label);
+    inputLayout->addWidget(button);
+    QObject::connect(button, &QPushButton::clicked, [inputWidget, value]() {
+      inputWidget->setEnabled(false); // one switch at a time
+
+      auto *watcher = new QFutureWatcher<int>(inputWidget);
+      QObject::connect(watcher, &QFutureWatcher<int>::finished, inputWidget,
+                       [inputWidget, watcher]() {
+                         inputWidget->setEnabled(true);
+                         watcher->deleteLater();
+                       });
+      watcher->setFuture(QtConcurrent::run(setLGInput, value));
+    });
+  }
+
+  return inputWidget;
 }
 
 int main(int argc, char *argv[]) {
@@ -519,6 +550,9 @@ int main(int argc, char *argv[]) {
   QWidget *modeWidget = createModeWidget(currentMode, brightnessWidget, contrastWidget);
 
   mainLayout->addWidget(modeWidget);
+
+  if (isLGDisplay())
+    mainLayout->addWidget(createInputWidget());
 
   // Okay button to dismiss the widget menu
   QWidget *okayWidget = new QWidget();

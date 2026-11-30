@@ -31,6 +31,18 @@ namespace Constants {
       }   // namespace Manufacturer
     }     // namespace VCPCode
   }       // namespace MCCS
+  // LG monitors switch inputs through a vendor-specific side channel instead of the standard 0x60
+  // https://github.com/rockowitz/ddcutil/wiki/Switching-input-source-on-LG-monitors
+  namespace LGInput {
+    const char *const VCP_CODE = "F4";
+    const char *const I2C_SOURCE_ADDRESS = "x50";
+    // Values can differ between LG models
+    enum Value {
+      HDMI_1 = 0x90,
+      HDMI_2 = 0x91,
+      DISPLAY_PORT = 0xD0,
+    };
+  } // namespace LGInput
   namespace Display {
     const short CONTINUOUS_FEATURE_MIN = 0;
 

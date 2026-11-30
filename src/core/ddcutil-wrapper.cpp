@@ -2,6 +2,8 @@
 #include <QProcess>
 #include <QtConcurrent/QtConcurrent>
 
+#include "constants.h"
+
 short getVCPValue(QString vcpCode) {
   vcpCode = vcpCode.toUpper();
 
@@ -80,6 +82,42 @@ int setVCPValue(QString vcpCode, short value) {
     qDebug() << "Failed to start the process:" << process.errorString();
 
   return process.exitCode();
+}
+
+bool isLGDisplay() {
+  QProcess process;
+  process.start("ddcutil", {"--terse", "detect"});
+  if (!process.waitForFinished())
+    return false;
+
+  // Terse output has one block per display: "Display N" ... "Monitor: MFG:model:serial"
+  const QString output = process.readAllStandardOutput();
+  const QRegularExpression display1("^Display 1\\n(?:[ \\t]+.*\\n)*?[ \\t]+Monitor:[ \\t]+GSM:",
+                                    QRegularExpression::MultilineOption);
+  return output.contains(display1);
+}
+
+int setLGInput(short value) {
+  QProcess process;
+  // --noverify: the new value cannot be read back to confirm the switch
+  QStringList arguments = {
+      "--display=1",
+      "setvcp",
+      Constants::LGInput::VCP_CODE,
+      "x" + QString::number(value, 16),
+      QString("--i2c-source-addr=") + Constants::LGInput::I2C_SOURCE_ADDRESS,
+      "--noverify"};
+
+  process.start("ddcutil", arguments);
+  if (!process.waitForFinished()) {
+    qDebug() << "Failed to run ddcutil:" << process.errorString();
+    return -1;
+  }
+  if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
+    qDebug() << "Failed to switch input:" << process.readAllStandardError();
+    return -1;
+  }
+  return 0;
 }
 
 void getVCPValueAsync(QString vcpCode, std::function<void(short)> callback) {

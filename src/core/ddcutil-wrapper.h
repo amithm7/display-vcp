@@ -21,6 +21,19 @@ short getVCPValue(QString vcpCode);
 int setVCPValue(QString vcpCode, short value);
 
 /**
+ * @brief Check whether display 1 is an LG monitor (manufacturer ID `GSM`)
+ */
+bool isLGDisplay();
+
+/**
+ * @brief Switch the input of an LG monitor using ddcutil
+ *
+ * @param value One of Constants::LGInput::Value
+ * @return int Exit code of the process, -1 if it did not run to completion
+ */
+int setLGInput(short value);
+
+/**
  * @brief Get the VCP value asynchronously using ddcutil
  *
  * @param vcpCode VCP code in hexadecimal format e.g. `"E2"`
