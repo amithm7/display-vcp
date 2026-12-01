@@ -4,6 +4,7 @@
 #include <QTimer>
 
 // Qt Widgets https://doc.qt.io/qt-6/qtwidgets-index.html
+#include <QActionGroup>
 #include <QApplication>
 // ---
 #include <QDir>
@@ -15,6 +16,7 @@
 #include <QMessageBox>
 #include <QPainter>
 #include <QPushButton>
+#include <QSettings>
 #include <QStyleOption>
 #include <QWidget>
 #include <QtConcurrent/QtConcurrent>
@@ -395,7 +397,10 @@ auto createModeWidget(short &currentMode, QWidget *brightnessWidget, QWidget *co
   return modeWidget;
 }
 
-QWidget *createInputWidget() {
+// Input of the monitor that this PC is plugged into. It can't be read from the monitor.
+const QString PC_INPUT_SETTING = "lg/pcInput";
+
+QWidget *createInputWidget(QMenu *contextMenu) {
   QWidget *inputWidget = new QWidget();
   QHBoxLayout *inputLayout = new QHBoxLayout(inputWidget);
 
@@ -403,6 +408,14 @@ QWidget *createInputWidget() {
       {"HDMI 1", Constants::LGInput::HDMI_1},
       {"HDMI 2", Constants::LGInput::HDMI_2},
       {"DP", Constants::LGInput::DISPLAY_PORT}};
+
+  // Tray menu entry to choose this PC's input, placed above the last action (Quit)
+  QMenu *pcInputMenu = new QMenu("This PC is on", contextMenu);
+  contextMenu->insertMenu(contextMenu->actions().last(), pcInputMenu);
+  auto *pcInputGroup = new QActionGroup(pcInputMenu); // only one can be ticked
+  const int pcInput =
+      QSettings("display-vcp", "display-vcp").value(PC_INPUT_SETTING, -1).toInt(); // -1: not chosen
+  auto buttons = std::make_shared<std::map<short, QPushButton *>>();
 
   for (const auto &[label, value] : inputs) {
     QPushButton *button = new QPushButton(label);
@@ -417,6 +430,20 @@ QWidget *createInputWidget() {
                          watcher->deleteLater();
                        });
       watcher->setFuture(QtConcurrent::run(setLGInput, value));
+    });
+
+    // The app is on screen only while the monitor shows this PC, so its input is the active one
+    (*buttons)[value] = button;
+    button->setEnabled(value != pcInput);
+
+    QAction *action = pcInputMenu->addAction(label);
+    action->setCheckable(true);
+    action->setChecked(value == pcInput);
+    pcInputGroup->addAction(action);
+    QObject::connect(action, &QAction::triggered, [buttons, value]() {
+      QSettings("display-vcp", "display-vcp").setValue(PC_INPUT_SETTING, value);
+      for (auto &[input, inputButton] : *buttons)
+        inputButton->setEnabled(input != value);
     });
   }
 
@@ -552,7 +579,7 @@ int main(int argc, char *argv[]) {
   mainLayout->addWidget(modeWidget);
 
   if (isLGDisplay())
-    mainLayout->addWidget(createInputWidget());
+    mainLayout->addWidget(createInputWidget(trayIcon->contextMenu()));
 
   // Okay button to dismiss the widget menu
   QWidget *okayWidget = new QWidget();
